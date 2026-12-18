@@ -1305,6 +1305,10 @@ ipcMain.on("frame", (event, data) => {
 ipcMain.on("audio", (_, bytes) => {
   if (voice && !reviewing()) live?.audio(bytes);
 });
+ipcMain.on("speech", (event, playing) => {
+  if (event.sender === bar?.webContents && typeof playing === "boolean")
+    live?.speech?.(playing);
+});
 ipcMain.handle("voice", async (_, automatic = false) => {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
   const requested = epoch;

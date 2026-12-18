@@ -137,6 +137,11 @@ class Gemini {
     );
     this.rate = this.wire.rate;
     this.seen = new Set();
+    this.playing = false;
+    this.loud = 0;
+    this.retired = new Set();
+    this.ignoreCancel = false;
+    this.suppressVoice = false;
   }
   async voiceReady() {
     await this.connect();
@@ -304,19 +309,20 @@ class Gemini {
     if (this.ws.bufferedAmount > 1024 * 1024)
       return this.fail("Gemini Live upload stalled. Check your connection.");
     this.send(this.wire.audio(data.toString("base64")));
-    // Detect speech onset locally for every live provider. Direct Gemini still
-    // confirms the turn through its server events; local cancellation only
-    // stops AskAI's pending work and shows that it is listening.
-    if (this.turn) {
+    // Detect speech onset locally while a turn is active or the assistant's
+    // audio is still playing. This lets the user cut in even after the model
+    // turn completed but queued audio has not finished playing yet.
+    if (this.turn || this.playing) {
       this.loud = isLoud(data) ? this.loud + 1 : 0;
       if (this.loud >= 4) this.barge();
-    }
+    } else this.loud = 0;
   }
   begin(voice = false) {
     this.turn?.controller.abort();
     const turn = (this.turn = {
       rounds: 0,
       reply: "",
+      voice: !!voice,
       controller: new AbortController(),
     });
     this.loud = 0;
@@ -361,6 +367,7 @@ class Gemini {
     if (this.turn !== turn) return;
     turn.observed = true;
     turn.preparing = false;
+    turn.requested = true;
     for (const message of this.wire.text(
       hint ? hint + "\n" + text : text,
       data,
@@ -401,6 +408,30 @@ class Gemini {
   readWords(frame, signal) {
     return readWords(frame, signal);
   }
+  rememberRetired(id) {
+    if (!id) return;
+    this.retired.add(id);
+    if (this.retired.size > 50)
+      this.retired.delete(this.retired.values().next().value);
+  }
+  stale(e, turn = this.turn) {
+    if (!e.responseId) return false;
+    if (this.retired.has(e.responseId)) return true;
+    if (this.ignoreCancel && turn && !turn.responseId) {
+      this.ignoreCancel = false;
+      this.rememberRetired(e.responseId);
+      return true;
+    }
+    return !!(turn?.responseId && turn.responseId !== e.responseId);
+  }
+  cancelResponse(turn) {
+    this.rememberRetired(turn?.responseId);
+    if (!turn || (!turn.requested && !turn.responseId)) return;
+    const message = this.wire.cancel?.();
+    if (!message) return;
+    this.send(message);
+    if (!turn.responseId) this.ignoreCancel = true;
+  }
   async receive(e) {
     if (e.resume) this.handle = e.resume.resumable ? e.resume.newHandle : null;
     if (e.renew) {
@@ -408,7 +439,22 @@ class Gemini {
       return this.renewIfIdle();
     }
     if (e.cost != null) this.cost?.(e.cost);
-    if (e.started) this.speaking = true;
+    if (e.created) {
+      if (this.turn && !this.turn.responseId) {
+        this.turn.responseId = e.created;
+        this.ignoreCancel = false;
+      }
+      return;
+    }
+    if (this.stale(e)) return;
+    if (e.responseId && this.turn && !this.turn.responseId) {
+      this.turn.responseId = e.responseId;
+      this.ignoreCancel = false;
+    }
+    if (e.started) {
+      this.speaking = true;
+      this.suppressVoice = false;
+    }
     if (
       e.started ||
       e.interrupted ||
@@ -419,16 +465,19 @@ class Gemini {
     }
     if (e.spoken && this.streaming) {
       this.speaking = false;
-      if (!this.turn) this.begin(true);
+      if (!this.turn && !this.suppressVoice) this.begin(true);
     }
     const turn = this.turn;
     // Never let a frame, a greeting or a late response initiate desktop input.
     if (!turn || turn.preparing) return;
     if (e.audio?.length) {
-      if (this.speakReplies) for (const chunk of e.audio) this.speak?.(chunk);
+      if (this.speakReplies) {
+        this.playing = true;
+        for (const chunk of e.audio) this.speak?.(chunk);
+      }
       this.deadline(turn);
     }
-    if (e.transcript && this.streaming) {
+    if (e.transcript && this.streaming && turn.voice) {
       // Google streams input transcription in fragments; OpenRouter sends it whole.
       turn.heard = this.direct
         ? (turn.heard || "") + e.transcript
@@ -462,10 +511,22 @@ class Gemini {
     }
   }
   renewIfIdle() {
-    if (!this.renew || this.turn || this.speaking || this.closed) return;
+    if (
+      !this.renew ||
+      this.turn ||
+      this.speaking ||
+      this.playing ||
+      this.closed
+    )
+      return;
     this.renew = false;
     this.disconnect();
     this.connect().catch((err) => this.fail(err.message));
+  }
+  speech(playing) {
+    if (this.closed || typeof playing !== "boolean") return;
+    this.playing = playing;
+    if (!playing) this.renewIfIdle();
   }
   async execute(turn, calls) {
     if (calls.every((c) => this.seen.has(c.id))) return;
@@ -574,6 +635,7 @@ class Gemini {
       if (this.turn !== turn) return;
       if (hint) results.at(-1).response.output += "\n" + hint;
       turn.pending = null;
+      turn.requested = true;
       this.deadline(turn);
       for (const message of this.wire.results(results, data))
         this.send(message);
@@ -582,28 +644,46 @@ class Gemini {
     }
   }
   stopSpeaking() {
+    this.playing = false;
     if (this.speakReplies) this.speak?.(null);
   }
   barge() {
+    const turn = this.turn;
+    const playing = this.playing;
+    this.loud = 0;
     this.stopSpeaking();
-    if (!this.turn) return;
-    this.turn.controller.abort();
-    this.turn = null;
-    clearTimeout(this.timer);
-    this.cancel();
-    this.done("Listening…");
-  }
-  interrupt() {
-    this.stopSpeaking();
-    this.turn?.controller.abort();
-    this.cancel();
-    if (this.turn || this.speaking) {
+    if (turn) {
+      turn.controller.abort();
       this.turn = null;
-      this.speaking = false;
-      this.handle = null;
-      this.disconnect();
-      if (this.streaming) this.connect().catch((e) => this.fail(e.message));
+      clearTimeout(this.timer);
+      this.rememberRetired(turn.responseId);
+      this.cancel();
+      this.done("Listening…");
+      this.renewIfIdle();
+      return;
     }
+    if (playing) {
+      this.cancel();
+      this.done("Listening…");
+      this.renewIfIdle();
+    }
+  }
+  // Stop the current turn while keeping the live session and its conversation
+  // context intact. Only Stop/close ends the session itself.
+  interrupt() {
+    const turn = this.turn;
+    this.stopSpeaking();
+    this.loud = 0;
+    this.suppressVoice = this.speaking;
+    this.speaking = false;
+    this.cancel();
+    if (turn) {
+      turn.controller.abort();
+      this.turn = null;
+      clearTimeout(this.timer);
+    }
+    this.cancelResponse(turn);
+    this.renewIfIdle();
   }
   disconnect({ keepDeadline = false } = {}) {
     clearTimeout(this.timeout);
@@ -612,6 +692,7 @@ class Gemini {
     this.screen = null;
     this.ready = false;
     this.connection = null;
+    this.playing = false;
     const ws = this.ws;
     this.ws = null;
     ws?.close();
@@ -623,8 +704,14 @@ class Gemini {
     this.turn?.controller.abort();
     this.closed = true;
     this.turn = null;
+    this.playing = false;
+    this.loud = 0;
+    this.speaking = false;
     this.disconnect();
     this.handle = null;
+    this.retired.clear();
+    this.ignoreCancel = false;
+    this.suppressVoice = false;
   }
   fail(message) {
     if (this.closed) return;

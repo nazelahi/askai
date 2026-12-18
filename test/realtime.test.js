@@ -42,6 +42,18 @@ function setup(overrides = {}) {
   return { client, ws: client.ws, errors, done, acted };
 }
 
+test("Realtime instructions allow interruptions, corrections and instruction changes", () => {
+  const { ws } = setup();
+  ws.open();
+  const update = ws.sent.find((event) => event.type === "session.update");
+  assert.match(update.session.instructions, /speak at any time/i);
+  assert.match(
+    update.session.instructions,
+    /interrupt, correct you, or change the instructions/i,
+  );
+  assert.match(update.session.instructions, /same conversation/i);
+});
+
 test("malformed WebSocket JSON calls error callback instead of throwing uncaught SyntaxError", () => {
   const { ws, errors } = setup();
   ws.open();

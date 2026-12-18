@@ -54,6 +54,8 @@ Use [trusted local servers](docs/local.md). Disable Ollama cloud features and St
 
 **Sharing continues through silence.** A private notification or someone talking nearby can become part of the session. AskAI samples your primary screen at up to one frame per second and sends extra images with typed commands and the results of actions. In text-only mode, it sends images on demand. Optional **Live screen intelligence** adds active-window summaries while listening and with screen requests; see [Active window controls](#active-window-controls).
 
+Gemini Live can speak replies aloud with provider-generated audio while microphone capture continues, so you can interrupt, correct it or change instructions without starting a new conversation. Microphone echo cancellation reduces feedback from your speakers, but nearby speech can still be captured. Turning off **Speak replies aloud** stops active playback and uses text-only replies. Interrupting or correcting keeps the same live session and conversation context; press **Stop** to end sharing.
+
 ### Active window controls
 
 [Saved workflows](docs/commands.md#save-and-replay-a-workflow) store names and command templates in plain text in the app data directory. Only save templates you trust. Enter private values at replay time, and stop any live audio or video sharing first. AskAI keeps recognized workflow requests from the bar and local Whisper out of model conversations. Sensitive steps still require approval even if you have reduced prompts for model actions.

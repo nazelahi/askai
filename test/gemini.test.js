@@ -1130,6 +1130,225 @@ test("Gemini cancels a running turn when speech starts locally", async (t) => {
   assert.deepEqual(errors, []);
 });
 
+test("local speech interrupts queued audio after the model turn completes", async (t) => {
+  const chunks = [];
+  const { bot, answers, errors, cancelled } = setup(t, "gemini", {
+    speak: (data) => chunks.push(data),
+  });
+  const ws = await start(bot);
+  ws.message({
+    sessionResumptionUpdate: { resumable: true, newHandle: "keep-session" },
+  });
+  await bot.ask("What color?");
+  ws.message({
+    serverContent: {
+      modelTurn: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: "audio/pcm;rate=24000",
+              data: "AAAB",
+            },
+          },
+        ],
+      },
+      outputTranscription: { text: "Blue." },
+      turnComplete: true,
+    },
+  });
+  assert.equal(bot.turn, null);
+  assert.equal(bot.playing, true);
+  assert.deepEqual(answers, ["Blue."]);
+  // A few loud blocks are not enough, and the quiet turn stays quiet.
+  for (let i = 0; i < 3; i++) bot.audio(Buffer.alloc(640, 20));
+  assert.deepEqual(chunks, ["AAAB"]);
+  bot.audio(Buffer.alloc(640));
+  assert.equal(bot.playing, true);
+  // Speech onset stops queued audio even though no model turn is active.
+  for (let i = 0; i < 4; i++) bot.audio(Buffer.alloc(640, 20));
+  await flush();
+  assert.deepEqual(chunks, ["AAAB", null]);
+  assert.equal(bot.playing, false);
+  assert.equal(cancelled(), 1);
+  assert.equal(answers.at(-1), "Listening…");
+  assert.equal(bot.ws, ws);
+  assert.equal(ws.readyState, 1);
+  assert.equal(bot.handle, "keep-session");
+  assert.equal(ws.sent.filter((e) => e.setup).length, 1);
+  // Once playback ends, ordinary noise does not cancel or show listening.
+  const before = cancelled();
+  for (let i = 0; i < 6; i++) bot.audio(Buffer.alloc(640, 20));
+  assert.equal(cancelled(), before);
+  assert.deepEqual(errors, []);
+});
+
+test("Gemini interrupt keeps the live session and handle for the next request", async (t) => {
+  const { bot, answers, errors } = setup(t, "gemini");
+  const ws = await start(bot);
+  ws.message({
+    sessionResumptionUpdate: { resumable: true, newHandle: "keep-session" },
+  });
+  await bot.ask("first");
+  ws.message({ serverContent: { outputTranscription: { text: "Working" } } });
+  assert.ok(bot.turn);
+  bot.interrupt();
+  assert.equal(bot.ws, ws);
+  assert.equal(ws.readyState, 1);
+  assert.equal(bot.turn, null);
+  assert.equal(bot.handle, "keep-session");
+  await bot.ask("Instead do this");
+  assert.equal(bot.ws, ws);
+  assert.equal(ws.sent.filter((e) => e.setup).length, 1);
+  assert.equal(
+    ws.sent.at(-1).clientContent.turns[0].parts.at(-1).text,
+    "Instead do this",
+  );
+  ws.message({
+    serverContent: {
+      outputTranscription: { text: "Changed." },
+      turnComplete: true,
+    },
+  });
+  assert.equal(answers.at(-1), "Changed.");
+  assert.deepEqual(errors, []);
+});
+
+test("voice correction interrupts and continues in the same live session", async (t) => {
+  const { bot, actions, answers, errors, cancelled } = setup(t, "gemini");
+  const ws = await start(bot);
+  ws.message({
+    sessionResumptionUpdate: { resumable: true, newHandle: "keep-session" },
+  });
+  bot.audio(Buffer.alloc(640));
+  await flush();
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  ws.message({
+    serverContent: { inputTranscription: { text: "Scroll down." } },
+  });
+  await flush();
+  assert.ok(bot.turn);
+  const before = cancelled();
+  for (let i = 0; i < 4; i++) bot.audio(Buffer.alloc(640, 20));
+  await flush();
+  assert.equal(cancelled(), before + 1);
+  assert.equal(bot.turn, null);
+  assert(answers.includes("Listening…"));
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  ws.message({
+    serverContent: { inputTranscription: { text: "Scroll up." } },
+  });
+  ws.message({
+    toolCall: {
+      functionCalls: [
+        {
+          id: "corrected",
+          name: "desktop",
+          args: {
+            steps: [
+              { action: "scroll", dy: 600 },
+              { action: "press", text: "space" },
+            ],
+          },
+        },
+      ],
+    },
+  });
+  await flush();
+  await flush();
+  assert.deepEqual(actions, [[{ action: "scroll", dy: -600 }]]);
+  assert.equal(bot.ws, ws);
+  assert.equal(ws.readyState, 1);
+  assert.equal(bot.handle, "keep-session");
+  assert.equal(ws.sent.filter((e) => e.setup).length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test("interrupting mid-utterance ignores the rest of that utterance and accepts the next one", async (t) => {
+  const { bot, errors } = setup(t, "gemini");
+  const ws = await start(bot);
+  bot.audio(Buffer.alloc(640));
+  await flush();
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  bot.interrupt();
+  ws.message({
+    serverContent: { inputTranscription: { text: "Old request" } },
+  });
+  ws.message({ voiceActivity: { type: "ACTIVITY_END" } });
+  await flush();
+  assert.equal(bot.turn, undefined);
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  ws.message({
+    serverContent: { inputTranscription: { text: "New request" } },
+  });
+  await flush();
+  assert.ok(bot.turn);
+  assert.equal(bot.turn.voice, true);
+  assert.equal(bot.turn.heard, "New request");
+  assert.equal(bot.ws, ws);
+  assert.deepEqual(errors, []);
+});
+
+test("OpenRouter interruption cancels only the old response and keeps the session", async (t) => {
+  const chunks = [];
+  const { bot, answers, errors } = setup(t, "routerlive", {
+    speak: (data) => chunks.push(data),
+  });
+  const ws = await start(bot);
+  await bot.ask("first");
+  ws.message({ type: "response.created", response: { id: "r1" } });
+  ws.message({
+    type: "response.output_audio.delta",
+    response_id: "r1",
+    delta: "AAAB",
+  });
+  assert.equal(bot.playing, true);
+  bot.interrupt();
+  assert.deepEqual(ws.sent.at(-1), { type: "response.cancel" });
+  ws.message({
+    type: "error",
+    error: { code: "response_cancel_not_active", message: "not active" },
+  });
+  await flush();
+  assert.equal(ws.readyState, 1);
+  const ask = bot.ask("second");
+  // The old response is cancelled after the new request was sent.
+  ws.message({
+    type: "response.done",
+    response: { id: "r1", status: "cancelled" },
+  });
+  await ask;
+  ws.message({ type: "response.created", response: { id: "r2" } });
+  ws.message({
+    type: "response.output_audio_transcript.delta",
+    response_id: "r2",
+    delta: "Second.",
+  });
+  ws.message({
+    type: "response.done",
+    response: { id: "r2", status: "completed" },
+  });
+  await flush();
+  assert.equal(bot.ws, ws);
+  assert.equal(ws.readyState, 1);
+  assert.equal(ws.sent.filter((e) => e.type === "session.update").length, 1);
+  assert.equal(answers.at(-1), "Second.");
+  assert.deepEqual(errors, []);
+});
+
+test("live prompts allow interruptions, corrections and instruction changes", async (t) => {
+  for (const provider of ["gemini", "routerlive"]) {
+    const { bot } = setup(t, provider);
+    const ws = await start(bot);
+    const prompt =
+      provider === "gemini"
+        ? ws.sent[0].setup.systemInstruction.parts[0].text
+        : ws.sent[0].session.instructions;
+    assert.match(prompt, /speak at any time/i);
+    assert.match(prompt, /interrupt, correct you, or change the instructions/i);
+    assert.match(prompt, /same conversation/i);
+  }
+});
+
 test("Gemini streams live screen intelligence without ending the turn or requesting a reply", async (t) => {
   for (const provider of ["gemini", "routerlive"]) {
     const { bot, errors } = setup(t, provider);

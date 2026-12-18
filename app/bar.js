@@ -32,7 +32,8 @@ let voice = false,
   version = 0,
   speechContext,
   speechSources = [],
-  speechNext = 0;
+  speechNext = 0,
+  speechPlaying = false;
 const video = document.createElement("video");
 video.muted = true;
 const panel = document.querySelector("main");
@@ -179,6 +180,11 @@ function releaseDisplay() {
   frameCanvas.width = 0;
   opening = null;
 }
+function reportSpeech(playing) {
+  if (speechPlaying === playing) return;
+  speechPlaying = playing;
+  sky.send("speech", playing);
+}
 function stopSpeech() {
   for (const source of speechSources) {
     try {
@@ -187,6 +193,7 @@ function stopSpeech() {
   }
   speechSources = [];
   speechNext = 0;
+  reportSpeech(false);
 }
 function playSpeech(data) {
   if (typeof data !== "string" || !data) return;
@@ -217,8 +224,10 @@ function playSpeech(data) {
   source.start(speechNext);
   speechNext += buffer.duration;
   speechSources.push(source);
+  reportSpeech(true);
   source.onended = () => {
     speechSources = speechSources.filter((item) => item !== source);
+    if (!speechSources.length) reportSpeech(false);
   };
   if (speechContext.state === "suspended")
     speechContext.resume().catch(() => {});

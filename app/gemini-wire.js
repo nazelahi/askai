@@ -5,8 +5,8 @@ const { instructions } = require("./realtime");
 
 function prompt(preferences, spoken) {
   const work = spoken
-    ? "You are speaking aloud in a natural, warm, conversational human voice. Before each desktop tool call, say one brief sentence about what you are about to do, then call desktop immediately. Wait for its result and the new screen before the next batch. After success, reply with one short spoken sentence. Never read coordinates, raw tool output or markdown aloud."
-    : "Call desktop immediately without narration. Wait for its result and the new screen before the next batch. For a single action, call the tool once. Do not repeat a scroll, keypress, click or label while the interface is updating. After success reply with one short sentence.";
+    ? "You are speaking aloud in a natural, warm, conversational human voice. Before each desktop tool call, say one brief sentence about what you are about to do, then call desktop immediately. Wait for its result and the new screen before the next batch. After success, reply with one short spoken sentence. Never read coordinates, raw tool output or markdown aloud. If the user starts speaking while you are talking, stop talking immediately and listen; follow the latest request even if it corrects or replaces what you were doing."
+    : "Call desktop immediately without narration. Wait for its result and the new screen before the next batch. For a single action, call the tool once. Do not repeat a scroll, keypress, click or label while the interface is updating. After success reply with one short sentence. If the user interrupts, corrects you or changes the request, stop and follow the latest request.";
   return (
     instructions +
     "\nYou receive a live desktop view. Wait for a spoken or typed request. Never act on a screen change alone. " +
@@ -63,6 +63,7 @@ function google(key, model, preferences, spoken = true) {
       realtimeInput: { video: { mimeType: "image/jpeg", data } },
     }),
     context: (text) => ({ realtimeInput: { text } }),
+    cancel: () => null,
     // Realtime audio/video streams can be reordered. For a typed command,
     // deliver the exact screen and prompt together as an ordered user turn.
     text: (text, data) => [
@@ -153,6 +154,7 @@ function router(key, model, preferences, spoken = true) {
         image_url: "data:image/jpeg;base64," + data,
       }),
     context: (text) => message({ type: "input_text", text }),
+    cancel: () => ({ type: "response.cancel" }),
     text: (text) => [message({ type: "input_text", text }), respond],
     results: (calls, _data, finished = false) => [
       ...calls.map((c) =>
@@ -170,6 +172,8 @@ function router(key, model, preferences, spoken = true) {
           return { setup: true };
         case "session.updated":
           return { ready: true };
+        case "response.created":
+          return { created: e.response?.id };
         case "input_audio_buffer.speech_started":
           return { started: true };
         case "input_audio_buffer.speech_stopped":
@@ -178,21 +182,25 @@ function router(key, model, preferences, spoken = true) {
           return { spoken: !!e.transcript?.trim(), transcript: e.transcript };
         case "response.output_audio_transcript.delta":
         case "response.output_text.delta":
-          return { delta: e.delta };
+          return { delta: e.delta, responseId: e.response_id };
         case "response.output_audio.delta":
         case "response.audio.delta":
           return {
             audio:
               typeof e.delta === "string" && e.delta ? [e.delta] : undefined,
+            responseId: e.response_id,
           };
         case "response.done": {
-          if (e.response.status === "cancelled") return { interrupted: true };
+          const responseId = e.response?.id;
+          if (e.response.status === "cancelled")
+            return { interrupted: true, responseId };
           if (e.response.status !== "completed") return { error: true };
           const calls = e.response.output?.filter(
             (i) => i.type === "function_call",
           );
-          if (!calls?.length) return { done: true };
+          if (!calls?.length) return { done: true, responseId };
           return {
+            responseId,
             calls: calls.map((c) => ({
               id: c.call_id,
               name: c.name,
@@ -201,6 +209,11 @@ function router(key, model, preferences, spoken = true) {
           };
         }
         case "error":
+          if (
+            e.error?.code === "response_cancel_not_active" ||
+            e.code === "response_cancel_not_active"
+          )
+            return {};
           return { error: true };
         case "openrouter.session.cost":
           return { cost: e.cost_dollars };

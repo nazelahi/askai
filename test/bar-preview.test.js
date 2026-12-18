@@ -497,6 +497,29 @@ test("Gemini speech chunks play in order and stop on reset", async () => {
   assert(audioStopped.includes(audioStarted[2].source));
 });
 
+test("speech playback reports when assistant audio starts and finishes", async () => {
+  const { ui, audioStarted, sent } = loadBar();
+  const chunk = Buffer.from(
+    new Int16Array([0, 32767, -32768, 16384]).buffer,
+  ).toString("base64");
+  const speech = () => sent.filter(([name]) => name === "speech");
+  await ui("speak", chunk);
+  assert.deepEqual(speech(), [["speech", true]]);
+  audioStarted[0].source.onended();
+  assert.deepEqual(speech(), [
+    ["speech", true],
+    ["speech", false],
+  ]);
+  await ui("speak", chunk);
+  await ui("speak", null);
+  assert.deepEqual(speech(), [
+    ["speech", true],
+    ["speech", false],
+    ["speech", true],
+    ["speech", false],
+  ]);
+});
+
 test("a second press while voice connects opens no extra microphone", async () => {
   let resolveVoice;
   const connecting = new Promise((resolve) => (resolveVoice = resolve));
