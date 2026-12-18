@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+  <head>
+    <title>AskAI Overlay</title>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self';style-src 'self' 'unsafe-inline'"
+    />
+    <link rel="stylesheet" href="label.css" />
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+      }
+      div {
+        position: absolute;
+        box-sizing: border-box;
+      }
+      .box {
+        border: 3px solid #268bd2;
+        border-radius: 12px;
+        box-shadow: 0 0 0 2px #fdf6e399;
+        background: #268bd21f;
+      }
+      .circle {
+        border: 3px solid #268bd2;
+        border-radius: 50%;
+        box-shadow: 0 0 0 2px #fdf6e399;
+        background: #268bd21f;
+      }
+      .arrow {
+        background: transparent;
+      }
+      /* A level line is thinner than its stroke. */
+      .line svg {
+        overflow: visible;
+      }
+    </style>
+  </head>
+  <body>
+    <script src="label.js"></script>
+    <script src="overlay.js"></script>
+  </body>
+</html>
