@@ -122,7 +122,7 @@ function createAdapter(lib) {
     saved = undefined;
   }
 
-  function run(target, press, signal) {
+  function run(target, press, signal, context = false) {
     const reading = target === null;
     const fail = reading ? null : false;
     const previousSnapshot = saved;
@@ -173,11 +173,12 @@ function createAdapter(lib) {
         // process. Limit individual application/element calls instead.
         if (owner <= 0 || owner === process.pid || timeout(app, 0.04))
           return null;
-        const [front, hidden, win] = read(
+        const [front, hidden, win, appTitle] = read(
           app,
           "AXFrontmost",
           "AXHidden",
           "AXFocusedWindow",
+          ...(context ? ["AXTitle"] : []),
         );
         if (
           flag(front) !== true ||
@@ -196,11 +197,12 @@ function createAdapter(lib) {
         const rect = bounds(pos, size);
         if (!rect || string(role) !== "AXWindow" || flag(minimized))
           return null;
-        return { win, owner, rect };
+        return { win, owner, rect, app: context ? string(appTitle) : "" };
       }
       const active = focus();
       if (!active) return fail;
-      const { win, owner, rect } = active;
+      const { win, owner, rect, app: appName } = active;
+      let sheet = false;
       const current = saved && saved.owner === owner && equal(saved.win, win);
       function stillFocused() {
         const latest = focus();
@@ -243,6 +245,7 @@ function createAdapter(lib) {
         )
           return null;
         if (containers.has(role)) {
+          if (role === "AXSheet") sheet = true;
           enqueue?.(el);
           return null;
         }
@@ -341,10 +344,20 @@ function createAdapter(lib) {
       dispose();
       saved = { owner, id, win: retain(win), items };
       for (const item of items) retain(item.el);
-      return {
+      const result = {
         window: id,
         controls: items.map(({ control }) => ({ ...control })),
       };
+      if (context) {
+        const [winTitle, winSubrole] = read(win, "AXTitle", "AXSubrole");
+        const dialog = ["AXDialog", "AXSystemDialog"].includes(
+          string(winSubrole),
+        );
+        result.app = cleanName(appName);
+        result.title = cleanName(string(winTitle));
+        result.kind = dialog || sheet ? "dialog" : "window";
+      }
+      return result;
     } catch {
       return fail;
     } finally {
@@ -353,7 +366,8 @@ function createAdapter(lib) {
     }
   }
   return {
-    snapshot: ({ signal } = {}) => run(null, false, signal),
+    snapshot: ({ signal, context } = {}) =>
+      run(null, false, signal, context === true),
     matches: (target) => run(target ?? {}, false, target?.signal),
     press: (target) => run(target ?? {}, true, target?.signal),
     dispose,

@@ -1129,3 +1129,38 @@ test("Gemini cancels a running turn when speech starts locally", async (t) => {
   assert(answers.slice(beforeAnswers).includes("Listening…"));
   assert.deepEqual(errors, []);
 });
+
+test("Gemini streams live screen intelligence without ending the turn or requesting a reply", async (t) => {
+  for (const provider of ["gemini", "routerlive"]) {
+    const { bot, errors } = setup(t, provider);
+    assert.equal(bot.intel("too early"), false);
+    const ws = await start(bot);
+    const prompt =
+      provider === "gemini"
+        ? ws.sent[0].setup.systemInstruction.parts[0].text
+        : ws.sent[0].session.instructions;
+    assert.match(prompt, /Screen intelligence summaries/);
+    assert.equal(bot.intel(""), false);
+    assert.equal(bot.intel("Untrusted screen data only."), true);
+    if (provider === "gemini") {
+      assert.deepEqual(ws.sent.at(-1), {
+        realtimeInput: { text: "Untrusted screen data only." },
+      });
+    } else {
+      assert.deepEqual(ws.sent.at(-1), {
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "user",
+          content: [
+            { type: "input_text", text: "Untrusted screen data only." },
+          ],
+        },
+      });
+      assert(!ws.sent.some((message) => message.type === "response.create"));
+    }
+    bot.close();
+    assert.equal(bot.intel("after close"), false);
+    assert.deepEqual(errors, []);
+  }
+});

@@ -271,6 +271,20 @@ class Gemini {
   send(message) {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(message));
   }
+  // Untrusted screen summaries keep the model's live context current without
+  // ending the user's turn or requesting a response.
+  intel(text) {
+    if (
+      this.closed ||
+      !this.ready ||
+      typeof text !== "string" ||
+      !text ||
+      this.ws?.readyState !== 1
+    )
+      return false;
+    this.send(this.wire.context(text));
+    return true;
+  }
   startVideo() {
     const screen = this.screen;
     screen.continuous = true;

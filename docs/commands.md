@@ -53,72 +53,72 @@ AskAI stores names and step templates as plain text in `workflows.json` in its a
 
 ## Open an app or a folder
 
-| Type | Result |
-| --- | --- |
-| `open browser` · `open chrome` · `open files` | Launch the configured browser, Chrome or the file manager. Linux uses Chromium for `open chrome`. |
-| `open calculator` · `open calendar` · `open notes` | Open the corresponding app if installed. See the [Mac and Windows list](../app/commands.js) or [Linux list](../app/linux.js). |
+| Type                                                         | Result                                                                                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `open browser` · `open chrome` · `open files`                | Launch the configured browser, Chrome or the file manager. Linux uses Chromium for `open chrome`.                                                            |
+| `open calculator` · `open calendar` · `open notes`           | Open the corresponding app if installed. See the [Mac and Windows list](../app/commands.js) or [Linux list](../app/linux.js).                                |
 | `open safari` · `open finder` · `open up the calculator app` | Common names such as Safari, Finder, File Explorer, Google Chrome and System Settings map to the entries above. `open up` and a trailing `app` are optional. |
-| `open edge` · `open word` · `open excel` · `open vs code` | On Windows, AskAI looks in the standard install folders for Edge, Office 16 or Microsoft 365, and VS Code. |
-| `open whatsapp` · `open teams` | On Windows, AskAI opens the packaged version registered for your account. |
-| `open downloads` · `open my pictures folder` | Open a standard folder in the system file manager. Desktop, Documents and Videos also work. The command accepts only these five folder names. |
+| `open edge` · `open word` · `open excel` · `open vs code`    | On Windows, AskAI looks in the standard install folders for Edge, Office 16 or Microsoft 365, and VS Code.                                                   |
+| `open whatsapp` · `open teams`                               | On Windows, AskAI opens the packaged version registered for your account.                                                                                    |
+| `open downloads` · `open my pictures folder`                 | Open a standard folder in the system file manager. Desktop, Documents and Videos also work. The command accepts only these five folder names.                |
 
 ## Move around
 
-| Type | What happens |
-| --- | --- |
-| `scroll down` · `scroll up 400` | Scroll under the pointer. The default amount is 600. Accepts integers up to 3000. Actual distance depends on the system. |
-| `scroll down a bit` · `scroll up a little` | A smaller scroll of 200. |
-| `a little more` · `a bit more` | Scroll another 200 in the same direction within 15 seconds of a successful local scroll. An intervening command or **Stop** clears the direction. |
-| `再滚动一点` · `再滾動一點` · `再捲動一點` | The same follow-up works with **Language** set to Automatic or Chinese. Try `向下滚动`, then `再滚动一点`. |
-| `scroll to the top` · `scroll to the bottom` | Jump to the beginning or end in the focused app. |
-| `page up` · `page down` · `press the left arrow key` | Send a page key or any of the four arrows. ChatGPT with local Whisper can send a single arrow key without taking a screenshot. |
-| `按向左键` · `按下向右鍵` | Set **Language** to Automatic or Chinese to send one arrow key. Use 左, 右, 上 or 下 in either script. |
-| `click` · `double click` · `right click` | Click at the current pointer. Place the pointer first, then submit with Enter. |
-| `switch apps` | Send Command+Tab on Mac or Alt+Tab on Windows and Linux. |
+| Type                                                 | What happens                                                                                                                                      |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scroll down` · `scroll up 400`                      | Scroll under the pointer. The default amount is 600. Accepts integers up to 3000. Actual distance depends on the system.                          |
+| `scroll down a bit` · `scroll up a little`           | A smaller scroll of 200.                                                                                                                          |
+| `a little more` · `a bit more`                       | Scroll another 200 in the same direction within 15 seconds of a successful local scroll. An intervening command or **Stop** clears the direction. |
+| `再滚动一点` · `再滾動一點` · `再捲動一點`           | The same follow-up works with **Language** set to Automatic or Chinese. Try `向下滚动`, then `再滚动一点`.                                        |
+| `scroll to the top` · `scroll to the bottom`         | Jump to the beginning or end in the focused app.                                                                                                  |
+| `page up` · `page down` · `press the left arrow key` | Send a page key or any of the four arrows. ChatGPT with local Whisper can send a single arrow key without taking a screenshot.                    |
+| `按向左键` · `按下向右鍵`                            | Set **Language** to Automatic or Chinese to send one arrow key. Use 左, 右, 上 or 下 in either script.                                            |
+| `click` · `double click` · `right click`             | Click at the current pointer. Place the pointer first, then submit with Enter.                                                                    |
+| `switch apps`                                        | Send Command+Tab on Mac or Alt+Tab on Windows and Linux.                                                                                          |
 
 ## Work in a browser
 
-| Type | What happens |
-| --- | --- |
-| `new tab` · `reopen closed tab` | Open a tab or restore the most recently closed one. |
+| Type                                                         | What happens                                                                      |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `new tab` · `reopen closed tab`                              | Open a tab or restore the most recently closed one.                               |
 | `next tab` · `previous tab` · `switch to tab 3` · `last tab` | Change tabs. Numbers 1–8 select a position. Most browsers use 9 for the last tab. |
-| `go back` · `go forward` | Use the browser history. |
-| `address bar` · `find on page` | Focus the location field or search within the page. |
-| `zoom in` · `zoom out` · `reset zoom` | Change the page scale or return to the default. |
+| `go back` · `go forward`                                     | Use the browser history.                                                          |
+| `address bar` · `find on page`                               | Focus the location field or search within the page.                               |
+| `zoom in` · `zoom out` · `reset zoom`                        | Change the page scale or return to the default.                                   |
 
 ## Work with text
 
 Focus a scratch document before testing. Commands use the active application's keyboard shortcuts, so a browser can interpret `underline the selection` differently from a word processor.
 
-| Type | What happens |
-| --- | --- |
-| `start of line` · `end of line` | Move the caret. |
-| `select previous word` · `select next word` | Extend the selection by a word. |
-| `select to the start of the line` · `select to the end of the line` | Select from the cursor to the chosen end. |
-| `select all` · `copy selection` | Select everything or copy the selection to the clipboard. |
-| `bold the selection` · `italicize the selection` · `underline the selection` | Toggle formatting in a compatible editor. |
-| `type Hello, world!` | Type the text after the first space. Start the command with `type` to preserve its content. |
-| `press primary+a` | Send Command+A on Mac or Ctrl+A on Windows and Linux. Other modifiers include `ctrl`, `alt`, `shift` and `meta`. |
+| Type                                                                         | What happens                                                                                                     |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `start of line` · `end of line`                                              | Move the caret.                                                                                                  |
+| `select previous word` · `select next word`                                  | Extend the selection by a word.                                                                                  |
+| `select to the start of the line` · `select to the end of the line`          | Select from the cursor to the chosen end.                                                                        |
+| `select all` · `copy selection`                                              | Select everything or copy the selection to the clipboard.                                                        |
+| `bold the selection` · `italicize the selection` · `underline the selection` | Toggle formatting in a compatible editor.                                                                        |
+| `type Hello, world!`                                                         | Type the text after the first space. Start the command with `type` to preserve its content.                      |
+| `press primary+a`                                                            | Send Command+A on Mac or Ctrl+A on Windows and Linux. Other modifiers include `ctrl`, `alt`, `shift` and `meta`. |
 
 ## Gamepads and pointer drift
 
 If AskAI says “Paused · You took control” while your hands are off the stick, open **Settings → Preferences → Pointer tolerance**. Changes apply immediately, even if you skipped connection setup. This setting is available in [AskAI 0.8.0](../README.md#download) on all three desktops.
 
-| Setting | When to use it |
-| --- | --- |
-| Sensitive | The original behavior on Mac and Linux. Pauses beyond 5 logical pixels during actions or 6 while waiting for a model. |
-| Standard | The Windows default. Allows up to 10 logical pixels of movement. |
+| Setting    | When to use it                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sensitive  | The original behavior on Mac and Linux. Pauses beyond 5 logical pixels during actions or 6 while waiting for a model.                                                                         |
+| Standard   | The Windows default. Allows up to 10 logical pixels of movement.                                                                                                                              |
 | Controller | Allows up to 16 logical pixels during an action. While waiting for a model, it also follows slow drift up to 25 pixels per second, with a hard stop beyond 64 pixels from the starting point. |
 
 Try `scroll down` on a long page with the stick at rest. Then try a voice command. A larger movement or focusing the bar still pauses work. Use **Stop** in the tray to end a session. Windows ignores gamepad button states when checking for typing. If a controller profile holds down a keyboard key, that still counts as keyboard input.
 
 ## Capture the screen
 
-| Type | Result |
-| --- | --- |
-| `label Look here` | Show a temporary overlay. The text after `label` is literal. |
+| Type                               | Result                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `label Look here`                  | Show a temporary overlay. The text after `label` is literal.                   |
 | `screenshot` · `take a screenshot` | Copy a primary-screen image to the clipboard, replacing the previous contents. |
-| `record 3` | Save a silent WebM to Movies or Videos. Choose 1–15 seconds. |
+| `record 3`                         | Save a silent WebM to Movies or Videos. Choose 1–15 seconds.                   |
 
 If input goes to the wrong window, use **Stop**, refocus the app and try a single shortcut. Check **Settings → Permissions** for screen capture and desktop control. On Windows, keep the target at normal privileges. On Linux, check [desktop tools and Hyprland bindings](linux.md).
 
@@ -158,4 +158,4 @@ Numbered selections always require approval. Switching providers or changing the
 
 After an input that should affect the screen, AskAI checks for a visible response. For a click with coordinates it checks the area around the click, so an animation elsewhere doesn't count as feedback. If that area stays the same after a second sample, AskAI skips dependent steps and asks the model to inspect the new image. The click may have worked elsewhere on the screen. A changed image alone cannot prove that a payment, save or other operation succeeded. Check the result in the app.
 
-**Share control names with the model** in **Settings → Preferences** is optional. It can help distinguish similar targets. Check [what gets shared](../SECURITY.md#active-window-controls) before turning it on.
+**Share control names with the model** in **Settings → Preferences** is optional. It can help distinguish similar targets. **Live screen intelligence** is also optional and off by default: while listening it reads the active window's app, title, dialogs, menus and control labels about once per second and sends a short summary when the interface changes. It also adds a short active-window summary to screen requests. Check [what gets shared](../SECURITY.md#active-window-controls) before turning either option on.

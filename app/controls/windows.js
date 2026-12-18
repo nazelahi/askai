@@ -50,7 +50,7 @@ public sealed class ActiveWindow {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pixel point);
   struct Pixel { public int x, y; }
 
-  public string window;
+  public string window, app, title, kind = "window";
   public List<ControlInfo> controls = new List<ControlInfo>();
   readonly IntPtr handle;
   readonly int owner, self;
@@ -70,7 +70,7 @@ public sealed class ActiveWindow {
     }
   }
 
-  public ActiveWindow(int self) {
+  public ActiveWindow(int self, bool context) {
     this.self = self;
     // PER_MONITOR_AWARE_V2 keeps the native hit test in UIA physical pixels.
     if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
@@ -81,8 +81,16 @@ public sealed class ActiveWindow {
     root = AutomationElement.FromHandle(handle);
     if (root.Current.ProcessId == self || root.Current.IsPassword || root.Current.IsOffscreen)
       throw new InvalidOperationException();
-    using (var app = Process.GetProcessById(owner))
-      window = Identity(root, owner + ":" + app.StartTime.Ticks + ":" + handle);
+    using (var process = Process.GetProcessById(owner)) {
+      window = Identity(root, owner + ":" + process.StartTime.Ticks + ":" + handle);
+      if (context) app = process.ProcessName;
+    }
+    if (context) {
+      try { title = root.Current.Name; } catch { title = ""; }
+      try {
+        if (root.Current.ClassName == "#32770") kind = "dialog";
+      } catch { }
+    }
     cache.Add(AutomationElement.ControlTypeProperty);
     cache.Add(AutomationElement.ProcessIdProperty);
     cache.Add(AutomationElement.IsPasswordProperty);
@@ -113,6 +121,8 @@ public sealed class ActiveWindow {
     if (type == ControlType.TabItem) return "tab";
     if (type == ControlType.RadioButton) return "radio";
     if (type == ControlType.MenuItem) return "menuitem";
+    if (type == ControlType.Menu) return "menu";
+    if (type == ControlType.MenuBar) return "menubar";
     return null;
   }
 
@@ -206,7 +216,7 @@ public sealed class ActiveWindow {
 $line = [Console]::ReadLine()
 if ($null -eq $line) { exit 0 }
 $request = ConvertFrom-Json -InputObject $line
-$view = [ActiveWindow]::new($request.self)
+$view = [ActiveWindow]::new($request.self, [bool]$request.context)
 if ($request.window) {
   if ($request.window -cne $view.window) { exit 1 }
   $view.Probe($request.x, $request.y)
@@ -227,6 +237,8 @@ const roles = new Set([
   "checkbox",
   "radio",
   "menuitem",
+  "menu",
+  "menubar",
   "switch",
 ]);
 const token = (value) =>
@@ -249,7 +261,7 @@ function item(value) {
   return { id, name, role, x, y, width, height };
 }
 
-function snapshotData(value) {
+function snapshotData(value, context = false) {
   if (
     !token(value?.window) ||
     !Array.isArray(value.controls) ||
@@ -258,7 +270,17 @@ function snapshotData(value) {
     return null;
   const controls = value.controls.map(item).filter(Boolean);
   if (new Set(controls.map((c) => c.id)).size !== controls.length) return null;
-  return { window: value.window, controls };
+  const result = { window: value.window, controls };
+  if (context) {
+    const app = cleanName(value.app);
+    const title = cleanName(value.title);
+    if (app) result.app = app;
+    if (title) result.title = title;
+    result.kind = ["dialog", "menu", "popup"].includes(value.kind)
+      ? value.kind
+      : "window";
+  }
+  return result;
 }
 
 function sameTarget(reply, window, expected) {
@@ -308,13 +330,14 @@ function openHelper(start) {
 
 function createAdapter(start = process.platform === "win32" && spawn) {
   function run(method, options) {
-    const { window, control, signal, check } = options ?? {};
+    const { window, control, signal, check, context } = options ?? {};
     const reading = method === "snapshot",
       press = method === "press";
     const failure = reading ? null : false;
     if (!start || signal?.aborted) return Promise.resolve(failure);
     const request = { self: process.pid };
     let expected;
+    if (reading && context === true) request.context = true;
     if (!reading) {
       expected = item(control);
       if (!token(window) || !expected || (press && expected.role !== "button"))
@@ -366,7 +389,8 @@ function createAdapter(start = process.platform === "win32" && spawn) {
           try {
             const reply = JSON.parse(buffer);
             buffer = "";
-            if (reading) return (result = snapshotData(reply));
+            if (reading)
+              return (result = snapshotData(reply, request.context === true));
             if (confirmed) return (result = reply === true);
             if (signal?.aborted || !sameTarget(reply, window, expected))
               return cancel();

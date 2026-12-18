@@ -37,6 +37,34 @@ test("Linux requires X11, a session bus and an uncancelled request", async () =>
   assert.equal(started, 1);
 });
 
+test("Linux sanitizes active-window context and requests it explicitly", async () => {
+  let input;
+  const exec = (file, args, options, done) => ({
+    stdin: {
+      on() {},
+      end(text) {
+        input = JSON.parse(text);
+        done(
+          null,
+          JSON.stringify({
+            window: "b".repeat(32),
+            app: "Demo",
+            title: "Bearer secret",
+            kind: "dialog",
+            controls: [],
+          }),
+        );
+      },
+    },
+  });
+  const driver = createAdapter({ platform, env, exec });
+  const result = await driver.snapshot({ context: true });
+  assert.deepEqual(input, { op: "snapshot", context: true });
+  assert.equal(result.app, "Demo");
+  assert.equal(result.title, undefined);
+  assert.equal(result.kind, "dialog");
+});
+
 test("Linux isolates the helper, passes labels through stdin and bounds the process", async () => {
   const controller = new AbortController();
   const control = {
@@ -125,7 +153,7 @@ def invoke(owner, path, interface, method, signature, args, timeout):
         if path == '/button' and scene == 'disabled': flags &= ~enabled
         return [flags, 0]
     if method == 'GetRole':
-        return {'/win':23, '/inactive':16, '/password':40, '/link':88, '/panel':39}.get(path, 43)
+        return {'/win':16 if scene == 'dialog' else 23, '/inactive':16, '/password':40, '/link':88, '/panel':39}.get(path, 43)
     if method == 'GetExtents':
         assert args == (0,)
         if path == '/win': return (10, 10, 780, 580)
@@ -134,7 +162,8 @@ def invoke(owner, path, interface, method, signature, args, timeout):
         if args[1] == 'NActions': return 2 if scene == 'multiple' else 1
         assert args[1] == 'Name'
         return {'/app':'AskAI' if scene == 'self' else 'Demo', '/link':'Help',
-                '/sensitive':'sk-private', '/button':'Send' if scene == 'renamed' else 'Save'}[path]
+                '/win':'Demo window', '/sensitive':'sk-private',
+                '/button':'Send' if scene == 'renamed' else 'Save'}[path]
     if method == 'GetAccessibleAtPoint':
         if path == '/win': return ref('/panel')
         if path != '/panel': return ('', '/org/a11y/atspi/null')
@@ -197,6 +226,12 @@ test(
     const first = await driver.snapshot();
     assert.deepEqual(errors, []);
     assert.deepEqual(first, await driver.snapshot());
+    scene = "dialog";
+    const contextual = await driver.snapshot({ context: true });
+    assert.equal(contextual.app, "Demo");
+    assert.equal(contextual.title, "Demo window");
+    assert.equal(contextual.kind, "dialog");
+    scene = "normal";
     const { window, controls } = first;
     assert.match(window, /^[a-f0-9]{32}$/);
     assert.deepEqual(

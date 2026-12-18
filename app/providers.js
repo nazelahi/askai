@@ -163,6 +163,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
         ? config.reviewMode
         : "all",
     shareControls: id !== "minicpm" && prefs.shareControls === true,
+    liveScreenIntel: id !== "minicpm" && prefs.liveScreenIntel === true,
     localVoice:
       id === "chatgpt" && typeof prefs.localVoice === "boolean"
         ? prefs.localVoice
@@ -192,6 +193,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
     if (config.customBaseUrl !== next.customBaseUrl) {
       delete next[slots.custom];
       if (config.customBaseUrl) next.shareControls = false;
+      if (config.customBaseUrl) next.liveScreenIntel = false;
       if (config.customBaseUrl) next.autoListen = false;
     }
   }

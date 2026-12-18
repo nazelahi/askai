@@ -348,8 +348,11 @@ async function loadProvider(login = false, detect = false, refresh = false) {
       prefs.autoListen &&
       (id !== "chatgpt" || chatWhisper() === !!prefs.localVoice);
   $("controlOptions").hidden = id === "minicpm" || prefs.hypr || prefs.gnome;
-  if (!refresh)
+  if (!refresh) {
     $("shareControls").checked = prefs.provider === id && !!prefs.shareControls;
+    $("liveScreenIntel").checked =
+      prefs.provider === id && !!prefs.liveScreenIntel;
+  }
   $("getKey").hidden = !cred || !!cred.env || id === "custom";
   if (!refresh) {
     remove = false;
@@ -710,6 +713,7 @@ async function openSettings(saved, reconnect = false) {
   $("slow").checked = prefs.slow;
   $("noiseSuppression").checked = prefs.noiseSuppression !== false;
   $("speakReplies").checked = prefs.speakReplies !== false;
+  $("liveScreenIntel").checked = !!prefs.liveScreenIntel;
   $("reviewMode").value = prefs.reviewMode;
   $("autoListen").checked = prefs.autoListen;
   tabs("Connection");
@@ -784,6 +788,8 @@ async function save(listen) {
       speakReplies: $("speakReplies").checked,
       reviewMode: requestedReview,
       shareControls: !$("controlOptions").hidden && $("shareControls").checked,
+      liveScreenIntel:
+        !$("controlOptions").hidden && $("liveScreenIntel").checked,
       autoListen: canSpeak() && $("autoListen").checked && (!first || start),
     });
     applyLanguage(prefs);

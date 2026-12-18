@@ -76,6 +76,7 @@ const { Guard, needsReview } = require("./controls/guard");
 const { Numbers, numberCommand } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
 const { pointTarget } = require("./controls/map");
+const { ScreenIntel, ScreenIntelPoller } = require("./screen-intel");
 const { closeLabelWorker } = require("./pointing");
 const { isWorkflow, workflow } = require("./workflows");
 const {
@@ -179,7 +180,11 @@ let bar,
   latestFrame = "",
   latestFrameAt = 0,
   streamToken = 0,
-  screenStreaming = false;
+  screenStreaming = false,
+  intelAccess,
+  intelPoller,
+  lastIntelSnapshot = null,
+  lastIntelAt = 0;
 let config = {},
   configPath,
   shortcut,
@@ -396,6 +401,7 @@ function settings() {
     slow: !!config.slow,
     reviewMode: config.reviewMode || "all",
     shareControls: config.shareControls === true,
+    liveScreenIntel: config.liveScreenIntel === true,
     pointerMode: pointerMode(config.pointerMode),
     displayMode: config.displayMode === "core" ? "core" : "hud",
     speed: config.speed || "",
@@ -577,6 +583,73 @@ function stopScreenStream() {
   latestFrameAt = 0;
   ui("stream", false);
 }
+function stopScreenIntel() {
+  intelPoller?.stop();
+  intelPoller = null;
+  intelAccess?.close();
+  intelAccess = null;
+  lastIntelSnapshot = null;
+  lastIntelAt = 0;
+}
+function intelAccessor() {
+  if (!intelAccess) intelAccess = platformAccess();
+  return intelAccess;
+}
+function startScreenIntel() {
+  if (
+    !config.liveScreenIntel ||
+    waylandOnly ||
+    compositor ||
+    intelPoller ||
+    typeof live?.intel !== "function"
+  )
+    return;
+  intelPoller = new ScreenIntelPoller({
+    interval: 1000,
+    canRun: () =>
+      config.liveScreenIntel === true &&
+      typeof live?.intel === "function" &&
+      !reviewing(),
+    read: async () => {
+      const snapshot = await intelAccessor().run("snapshot", {
+        context: true,
+      });
+      if (snapshot) {
+        lastIntelSnapshot = snapshot;
+        lastIntelAt = Date.now();
+      }
+      return snapshot;
+    },
+    send: (text) => live?.intel?.(text) === true,
+  });
+  intelPoller.start();
+}
+function withTimeout(promise, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    timer.unref?.();
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+async function screenIntelHint() {
+  if (!config.liveScreenIntel || waylandOnly || compositor) return "";
+  if (intelPoller && lastIntelSnapshot && Date.now() - lastIntelAt < 5000)
+    return ScreenIntel.summary(lastIntelSnapshot);
+  const snapshot = await withTimeout(
+    intelAccessor().run("snapshot", { context: true }),
+    800,
+  );
+  return snapshot ? ScreenIntel.summary(snapshot) : "";
+}
 function rejectPendingMedia(reason = "Stopped.") {
   for (const [id, callback] of [...requests]) {
     try {
@@ -605,6 +678,7 @@ function stop(message = "") {
   live?.close();
   live = null;
   stopScreenStream();
+  stopScreenIntel();
   // Ends GNOME's screen sharing. Only a new command or voice session opens it.
   driver.close?.();
   // Release the OCR pool with the session; a new one is built on demand.
@@ -639,6 +713,7 @@ function finish(message) {
   if (!voice) {
     if (!numbers.active) globalShortcut.unregister("Escape");
     stopScreenStream();
+    stopScreenIntel();
     ui("release");
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -1066,8 +1141,15 @@ function connect() {
     shortcuts,
     workflow: (text) =>
       isWorkflow(text) ? runWorkflow(text, true) : undefined,
-    observe: (frame, share = true) =>
-      guard.observe(frame, share && config.shareControls === true),
+    observe: async (frame, share = true) => {
+      const hints = guard.observe(
+        frame,
+        share && config.shareControls === true,
+      );
+      if (share === false || !config.liveScreenIntel) return hints;
+      const [intel, result] = await Promise.all([screenIntelHint(), hints]);
+      return [intel, result].filter(Boolean).join("\n");
+    },
     point: (text) => guard.point(text, config.language),
     partial: (text) => ui("partial", text),
     numbers: (text) => {
@@ -1308,6 +1390,7 @@ ipcMain.handle("voice", async (_, automatic = false) => {
     }
   }
   voice = true;
+  startScreenIntel();
   ui("busy", false);
   tray.setToolTip(listeningTip());
   watchEscape();
@@ -1549,6 +1632,7 @@ function cleanup() {
   updates.schedule(false);
   driver.close?.();
   closeLabelWorker();
+  stopScreenIntel();
   live?.close();
   live = null;
   latestFrame = "";

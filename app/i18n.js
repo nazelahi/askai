@@ -41,6 +41,9 @@ const korean = {
   "Share control names with the model": "모델에 컨트롤 이름 공유",
   "AskAI checks targets locally. This also sends active window labels and positions with screen requests. Labels may include private text you can’t see.":
     "AskAI는 기기에서 대상을 확인합니다. 이 옵션을 켜면 화면 요청과 함께 활성 창의 컨트롤 이름과 위치도 보냅니다. 화면에 보이지 않는 개인 정보가 포함될 수 있습니다.",
+  "Live screen intelligence": "라이브 화면 인텔리전스",
+  "While listening, reads the active window’s app, title, dialogs, menus and control labels about once per second and sends a short summary when the interface changes. Also adds a short active-window summary to screen requests. Off by default. Titles and labels may include private text you can’t see.":
+    "듣는 동안 활성 창의 앱, 제목, 대화 상자, 메뉴, 컨트롤 레이블을 약 1초마다 읽고 화면이 바뀌면 짧은 요약을 보냅니다. 화면 요청에도 활성 창의 짧은 요약을 추가합니다. 기본값은 꺼짐입니다. 제목과 레이블에 화면에 보이지 않는 개인 정보가 포함될 수 있습니다.",
   "Review this action": "작업 확인",
   "Waiting for approval": "승인 대기 중",
   "Connection changed. Action approval was reset to {mode}. You can change it in Settings.":
@@ -441,6 +444,9 @@ const simplifiedChinese = {
   "Share control names with the model": "与模型共享控件名称",
   "AskAI checks targets locally. This also sends active window labels and positions with screen requests. Labels may include private text you can’t see.":
     "AskAI 会在本机核对操作目标。开启后，请求模型分析屏幕时还会发送当前窗口中的控件标签和位置。标签可能包含屏幕上看不到的私密文本。",
+  "Live screen intelligence": "实时屏幕智能",
+  "While listening, reads the active window’s app, title, dialogs, menus and control labels about once per second and sends a short summary when the interface changes. Also adds a short active-window summary to screen requests. Off by default. Titles and labels may include private text you can’t see.":
+    "监听时约每秒读取一次当前窗口的应用、标题、对话框、菜单和控件标签，并在界面变化时发送简短摘要。屏幕请求也会附带简短的当前窗口摘要。默认关闭。标题和标签可能包含屏幕上看不到的私密文本。",
   "Review this action": "确认此操作",
   "Waiting for approval": "正在等待批准",
   "Connection changed. Action approval was reset to {mode}. You can change it in Settings.":
@@ -924,6 +930,9 @@ const traditionalChinese = {
   "Share control names with the model": "與模型分享控制項名稱",
   "AskAI checks targets locally. This also sends active window labels and positions with screen requests. Labels may include private text you can’t see.":
     "AskAI 會在本機核對操作目標。開啟後，要求模型分析螢幕時也會傳送目前視窗中的控制項標籤和位置。標籤可能包含螢幕上看不到的私人文字。",
+  "Live screen intelligence": "即時螢幕智慧",
+  "While listening, reads the active window’s app, title, dialogs, menus and control labels about once per second and sends a short summary when the interface changes. Also adds a short active-window summary to screen requests. Off by default. Titles and labels may include private text you can’t see.":
+    "聆聽時約每秒讀取一次目前視窗的應用程式、標題、對話框、選單和控制項標籤，並在介面變更時傳送簡短摘要。螢幕要求也會附上簡短的目前視窗摘要。預設為關閉。標題和標籤可能包含螢幕上看不到的私人文字。",
   "Review this action": "確認此操作",
   "Waiting for approval": "正在等候核准",
   "Connection changed. Action approval was reset to {mode}. You can change it in Settings.":

@@ -1,4 +1,5 @@
 const { execFile } = require("node:child_process");
+const { cleanName } = require("./map");
 
 // Optional system bindings (python3-dbus and python3-xlib). Use the AT-SPI
 // wire protocol directly so an object is identified by its unique bus owner
@@ -84,11 +85,12 @@ def active_window(pid):
                                   's', (app[0],), timeout=0.15)
         if owner != pid:
             continue
-        if 'askai' in prop(app, 'Name').casefold() or 'askai' in prop(app, 'Name').casefold():
+        app_name = prop(app, 'Name')
+        if 'askai' in app_name.casefold():
             return None
         for win in children(app):
             if win[0] == app[0] and state(win) & ACTIVE and call(win, 'GetRole') in WINDOWS:
-                windows.append(win)
+                windows.append((win, app_name))
     return windows[0] if len(windows) == 1 else None
 
 def extents(obj):
@@ -181,14 +183,24 @@ def main(request):
     address = dbus.SessionBus().call_blocking('org.a11y.Bus', '/org/a11y/bus',
               'org.a11y.Bus', 'GetAddress', '', (), timeout=0.15)
     bus = dbus.bus.BusConnection(address)
-    win = active_window(owner[1])
-    if not win:
+    active = active_window(owner[1])
+    if not active:
         return None
+    win, app_name = active
     token, frame = identity(owner, win), extents(win)
     if request['op'] == 'snapshot':
         controls = snapshot(win, frame, owner[0])
         if state(win) & ACTIVE and focused() == owner:
-            return dict(window=token, controls=controls)
+            result = dict(window=token, controls=controls)
+            if request.get('context'):
+                role = call(win, 'GetRole')
+                title = prop(win, 'Name')
+                result.update(
+                    app=app_name,
+                    title=title if isinstance(title, str) else '',
+                    kind='dialog' if role == 16 else 'window',
+                )
+            return result
         return None
     if token != request['window']:
         return False
@@ -252,6 +264,17 @@ function createAdapter({
         (!token(reply?.window) || !Array.isArray(reply.controls))
       )
         return null;
+      if (request.op === "snapshot" && request.context) {
+        const result = { window: reply.window, controls: reply.controls };
+        const app = cleanName(reply.app);
+        const title = cleanName(reply.title);
+        if (app) result.app = app;
+        if (title) result.title = title;
+        result.kind = ["dialog", "menu", "popup"].includes(reply.kind)
+          ? reply.kind
+          : "window";
+        return result;
+      }
       return reply;
     } catch {
       // Missing bindings, a stale object, a timeout, or a cancelled command.
@@ -279,7 +302,11 @@ function createAdapter({
   }
 
   return {
-    snapshot: ({ signal } = {}) => run({ op: "snapshot" }, signal),
+    snapshot: ({ signal, context } = {}) =>
+      run(
+        { op: "snapshot", ...(context === true ? { context: true } : {}) },
+        signal,
+      ),
     matches: (target) => check("matches", target),
     press: (target) => check("press", target),
   };

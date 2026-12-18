@@ -174,6 +174,25 @@ test("macOS omits sensitive labels, fields, hidden and off-window controls", (t)
   }
 });
 
+test("macOS shares sanitized active-window context only when requested", (t) => {
+  const ax = fixture(t);
+  const plain = ax.snapshot();
+  assert.equal(plain.app, undefined);
+  assert.equal(plain.title, undefined);
+  ax.app.AXTitle = "Demo";
+  const main = ax.snapshot({ context: true });
+  assert.equal(main.app, "Demo");
+  assert.equal(main.title, "private window");
+  assert.equal(main.kind, "window");
+  ax.win.AXSubrole = "AXDialog";
+  assert.equal(ax.snapshot({ context: true }).kind, "dialog");
+  ax.win.AXTitle = "Bearer secret";
+  ax.app.AXTitle = "person@example.com";
+  const hidden = ax.snapshot({ context: true });
+  assert.equal(hidden.app, "");
+  assert.equal(hidden.title, "");
+});
+
 test("macOS rejects stale data, other windows, overlays and unsupported actions", (t) => {
   const ax = fixture(t);
   const request = target(ax);

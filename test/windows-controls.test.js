@@ -80,6 +80,47 @@ test("Windows returns only visible control metadata and filters sensitive labels
   assert.deepEqual(await result, snapshot);
 });
 
+test("Windows shares sanitized active-window context only when requested", async () => {
+  const child = bridge();
+  const result = child.adapter.snapshot({ context: true });
+  assert.deepEqual(JSON.parse(child.lines[0]), {
+    self: process.pid,
+    context: true,
+  });
+  child.send({
+    window,
+    app: "Demo",
+    title: "Inbox",
+    kind: "dialog",
+    controls: [
+      { ...control, role: "menuitem" },
+      { ...control, id: "c".repeat(64), role: "menu" },
+      { ...control, id: "d".repeat(64), role: "menubar" },
+    ],
+  });
+  child.close();
+  const value = await result;
+  assert.equal(value.app, "Demo");
+  assert.equal(value.title, "Inbox");
+  assert.equal(value.kind, "dialog");
+  assert.equal(value.controls.length, 3);
+
+  const sensitive = bridge();
+  const hidden = sensitive.adapter.snapshot({ context: true });
+  sensitive.send({
+    window,
+    app: "person@example.com",
+    title: "Bearer secret",
+    kind: "unknown",
+    controls: [],
+  });
+  sensitive.close();
+  const value2 = await hidden;
+  assert.equal(value2.app, undefined);
+  assert.equal(value2.title, undefined);
+  assert.equal(value2.kind, "window");
+});
+
 test("Windows compares the entire control before acknowledging a press", async () => {
   for (const method of ["matches", "press"]) {
     const child = bridge();

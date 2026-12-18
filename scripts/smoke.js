@@ -227,6 +227,11 @@ app
       await run('sky.invoke("settings").then(p=>p.shareControls)'),
       false,
     );
+    assert.equal(await run('$("liveScreenIntel").checked'), false);
+    assert.equal(
+      await run('sky.invoke("settings").then(p=>p.liveScreenIntel)'),
+      false,
+    );
     assert.equal(
       await run('$("pointerMode").value'),
       process.platform === "win32" ? "standard" : "sensitive",
